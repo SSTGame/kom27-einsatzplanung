@@ -1262,3 +1262,6 @@ body.kiosk-on { overflow: hidden; }
 .abx .ab-mp.neg small::before, .abx .ab-tp.neg small::before, .ab-lg.neg { background: var(--ab-rot); }
 .abx .ab-pill.ok { background: color-mix(in srgb, var(--ab-pf) 13%, var(--panel)); }
 @media (max-width: 760px) { .abx .ab-mr { grid-template-columns: minmax(0, 1fr) auto; } .abx .ab-mp small::before, .abx .ab-tp small::before { vertical-align: 1px; } }
+/* Hausplan-Kopf (Konferenzzone) folgt der gewählten Farbe */
+.hp .hp-head { background: color-mix(in srgb, var(--accent) 90%, #000) !important; color: var(--accent-ink, #fff); }
+:root[data-theme="dark"] .hp .hp-head { background: color-mix(in srgb, var(--accent) 72%, #000) !important; color: #fff; }

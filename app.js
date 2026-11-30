@@ -829,14 +829,14 @@ function header(extra) {
 
 function renderMaster() {
   const nInt = (S.interest || []).filter((i) => offerOf(i.slot_key)).length;
-  const tabs = [['plan', 'Planung' + (nInt ? ` <span class="tbadge" title="Meldungen auf ausgeschriebene Einsätze">🙋${nInt}</span>` : '')], ['haus', 'Haus'], ['req', 'Anfragen'], ['hours', 'Stunden'], ['techs', 'Techniker'], ['kb', 'Infos']].concat(x40() ? [['plan2', 'Planen']] : []);
-  const IC = { plan: '📋', haus: '🏢', req: '📨', hours: '⏱', techs: '👥', kb: '📘', plan2: '📝' };
+  const tabs = [['plan', 'Planung' + (nInt ? ` <span class="tbadge" title="Meldungen auf ausgeschriebene Einsätze">🙋${nInt}</span>` : '')], ['haus', 'Haus'], ['req', 'Anfragen'], ['hours', 'Stunden'], ['abr', 'Abrechnung'], ['techs', 'Techniker'], ['kb', 'Infos']].concat(x40() ? [['plan2', 'Planen']] : []);
+  const IC = { plan: '📋', haus: '🏢', req: '📨', hours: '⏱', abr: '💶', techs: '👥', kb: '📘', plan2: '📝' };
   const nav = `<nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}"><i class="tic">${IC[k]}</i><span>${l}</span></button>`).join('')}</nav>`;
   $('#app').innerHTML = header(nav) + `<main id="main"></main>`;
   document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { const same = S.tab === b.dataset.tab; S.tab = b.dataset.tab; renderMaster(); if (!same) window.scrollTo(0, 0); }));
   document.body.classList.add('is-master');
   $('#logout').onclick = async () => { await store.signOut(); S.user = null; renderLogin(); };
-  ({ plan: renderPlan, haus: () => { const td = todayISO(); $('#main').innerHTML = `<div class="haus-wrap">${houseViewsHtml(td)}</div>`; wireHouseViews($('#main'), td); }, req: renderReq, hours: renderHours, techs: renderTechs, plan2: () => KOM27Plan.render($('#main')), kb: () => { $('#main').innerHTML = kbHtml(); wireKb($('#main')); } })[S.tab]();
+  ({ plan: renderPlan, haus: () => { const td = todayISO(); $('#main').innerHTML = `<div class="haus-wrap">${houseViewsHtml(td)}</div>`; wireHouseViews($('#main'), td); }, req: renderReq, hours: renderHours, abr: renderAbr, techs: renderTechs, plan2: () => KOM27Plan.render($('#main')), kb: () => { $('#main').innerHTML = kbHtml(); wireKb($('#main')); } })[S.tab]();
   $('#main').insertAdjacentHTML('beforeend', legalFoot());
   privacyNote();
 }
@@ -1622,50 +1622,119 @@ function abrBasis() {
   return { satz, mwst, monate, jahre, perTech, kostenOf, ges: sum(monate), ab: sum(monate.filter((m) => m.b)), offen: sum(monate.filter((m) => !m.b)) };
 }
 const pct = (plus, netto) => (netto ? Math.round((plus / netto) * 100) + ' %' : '–');
-function abrHtml() {
-  const B = abrBasis(); const today = todayISO();
-  const box = (b, l, cls) => `<div class="sumbox ${cls || ''}"><b>${b}</b><span>${l}</span></div>`;
-  const nb = (x) => `${eur(x.netto)}<small>${eur(x.brutto)} brutto</small>`;
-  const pl = (x) => `<b class="${x.plus < 0 ? 'abr-neg' : 'abr-pos'}">${eur(x.plus)}</b><small>${pct(x.plus, x.netto)}${x.ohne ? ` · ${x.ohne} Tag${x.ohne > 1 ? 'e' : ''} ohne Satz` : ''}</small>`;
-  const monRow = (m) => { const lauf = m.monat === today.slice(0, 7);
-    return `<tr class="${m.b ? 'abr-ok' : ''}"><td><b>${ABR_MON[+m.monat.slice(5) - 1]}</b>${lauf ? ' <small class="muted">läuft noch</small>' : ''}</td><td>${m.n}</td><td class="abr-eur">${nb(m)}</td><td class="abr-eur">${eur(m.kosten)}</td><td class="abr-eur">${pl(m)}</td>
-      <td>${m.b ? `<span class="abr-st">✓ abgerechnet ${esc(new Date(m.b.billed_at).toLocaleDateString('de-DE'))}</span>${m.b.satz != B.satz ? ` <small class="muted">(${eur(+m.b.satz)}/Tag)</small>` : ''}${m.nach > 0 ? `<div class="warn small">+${m.nach} Tag${m.nach > 1 ? 'e' : ''} seitdem dazugekommen</div>` : ''} <button class="linkbtn" data-abrun="${m.monat}">zurücknehmen</button>`
-        : m.n ? `<button class="btn small" data-abrmk="${m.monat}">Als abgerechnet markieren</button>` : ''}</td></tr>`; };
-  const ohneSatz = B.perTech.filter((r) => r.k === null && r.n).length;
-  return `<details class="card" id="abrBox" ${S.abrOpen === false ? '' : 'open'}><summary>💶 Abrechnung Personal <small class="muted">Verkauf an das ÖPP · Einkauf bei den Technikern</small></summary>
-    <div class="abr-satz"><label>Verkauf an ÖPP <input type="number" id="abrSatz" value="${B.satz}" min="0" step="10"> € netto / Tag</label>
-      <label>MwSt. <input type="number" id="abrMwst" value="${B.mwst}" min="0" max="100" step="1"> %</label><small class="muted">gilt für alle Geräte · abgerechnete Monate behalten ihre Werte · nur Master sehen Preise</small></div>
-    <div class="sumrow wide abr-sum">${box(eur(B.ges.netto), 'Umsatz netto (alle Jahre)', 'ok')}${box(eur(B.ges.kosten), 'Einkauf Techniker')}${box(eur(B.ges.plus), 'Plus · ' + pct(B.ges.plus, B.ges.netto) + ' Marge', B.ges.plus < 0 ? 'warn' : 'ok')}${box(eur(B.offen.netto), 'noch nicht abgerechnet (netto)', B.offen.n ? 'warn' : '')}</div>
-    ${ohneSatz ? `<p class="hint warn">Bei ${ohneSatz} Techniker${ohneSatz > 1 ? 'n' : ''} fehlt der Einkaufssatz – deren Tage zählen bis dahin ohne Kosten, das Plus ist also zu hoch. Unten unter „Pro Techniker“ eintragen.</p>` : ''}
-
-    <details class="abr-jahr" open><summary><b>Pro Techniker</b><span>Einkauf, Plus pro Tag und insgesamt</span></summary>
-      <table class="list abr-tt"><thead><tr><th>Techniker</th><th>Einkauf / Tag</th><th>Plus / Tag</th><th>Tage</th><th>Umsatz</th><th>Einkauf</th><th>Plus</th></tr></thead><tbody>
-      ${B.perTech.map((r) => { const pt = r.k === null ? null : B.satz - r.k;
-        return `<tr><td><b>${esc(r.t.name)}</b>${r.t.company ? `<small>${esc(r.t.company)}</small>` : ''}</td>
-        <td><span class="abr-in"><input type="number" min="0" step="10" data-abrk="${r.t.id}" value="${r.k === null ? '' : r.k}" placeholder="—"> €</span></td>
-        <td class="abr-eur">${pt === null ? '<span class="muted">–</span>' : `<b class="${pt < 0 ? 'abr-neg' : 'abr-pos'}">${eur(pt)}</b><small>${pct(pt, B.satz)}</small>`}</td>
-        <td>${r.n}</td><td class="abr-eur">${eur(r.umsatz)}</td><td class="abr-eur">${r.kosten === null ? '<span class="muted">fehlt</span>' : eur(r.kosten)}</td>
-        <td class="abr-eur">${r.plus === null ? '<span class="muted">–</span>' : `<b class="${r.plus < 0 ? 'abr-neg' : 'abr-pos'}">${eur(r.plus)}</b>`}</td></tr>`; }).join('')}
-      </tbody></table>
-      <p class="note">Einkauf = was der Techniker bzw. Freelancer uns pro Tag kostet. Bei Festangestellten kannst du einen internen Tagessatz eintragen oder 0. Die Umsatz- und Plus-Spalten rechnen mit dem aktuellen Verkaufspreis über alle Jahre.</p></details>
-
-    ${B.jahre.map((J, i) => `<details class="abr-jahr" ${i === 0 ? 'open' : ''}><summary><b>${J.jahr}</b><span>${J.ges.n} Tage</span><span>${eur(J.ges.netto)} netto</span><span>${eur(J.ges.brutto)} brutto</span><span class="${J.ges.plus < 0 ? 'warn' : 'ok'}">Plus ${eur(J.ges.plus)} (${pct(J.ges.plus, J.ges.netto)})</span>${J.offen.n ? `<span class="warn">offen ${eur(J.offen.netto)}</span>` : '<span class="ok">✓ alles abgerechnet</span>'}</summary>
-      <table class="list abr-tab"><thead><tr><th>Monat</th><th>Tage</th><th>Umsatz</th><th>Einkauf</th><th>Plus</th><th></th></tr></thead><tbody>${J.monate.map(monRow).join('')}</tbody>
-      <tfoot><tr><td>Summe ${J.jahr}</td><td>${J.ges.n}</td><td class="abr-eur">${nb(J.ges)}</td><td class="abr-eur">${eur(J.ges.kosten)}</td><td class="abr-eur">${pl(J.ges)}</td><td>${J.ab.n ? `abgerechnet ${eur(J.ab.netto)}` : ''}</td></tr></tfoot></table></details>`).join('') || '<p class="muted">Noch keine gelaufenen Einsätze.</p>'}
-    <p class="note">Gezählt werden alle gelaufenen Einsätze – auch die Excel-Historie von vor dem Start der App. Mehrere Einsätze eines Technikers am selben Tag zählen als ein Techniker-Tag. Beim Markieren werden Tage, Verkaufspreis und Einkauf des Monats festgehalten.</p></details>`;
+// ---------- Abrechnung (eigener Tab, nur Master) ----------
+function abrRechnungCsv(monat) {
+  const satz = (abrBasis().monate.find((m) => m.monat === monat) || {}).satz || ((S.abr || {}).satz ?? 580);
+  const rows = [];
+  (S.techs || []).forEach((t) => { const seen = new Set();
+    abzBasis(t).gelaufen.filter((x) => x.date.startsWith(monat)).forEach((x) => { if (seen.has(x.date)) return; seen.add(x.date);
+      rows.push([x.date, t.name, x.va || '', slotRoomsTxt(x), x.zeit || '']); }); });
+  rows.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  const q = (x) => '"' + String(x ?? '').replace(/"/g, '""') + '"'; const num = (n) => String(n.toFixed(2)).replace('.', ',');
+  const head = ['Datum', 'Tag', 'Techniker', 'Veranstaltung', 'Räume', 'Einsatzzeit', 'Tagessatz netto'];
+  const lines = rows.map((r) => [r[0].split('-').reverse().join('.'), fmtDate(r[0]).slice(0, 2), r[1], r[2], r[3], r[4], num(satz)].map(q).join(';'));
+  lines.push(['', '', '', '', '', 'Summe netto (' + rows.length + ' Techniker-Tage)', num(rows.length * satz)].map(q).join(';'));
+  const blob = new Blob(['﻿' + head.map(q).join(';') + '\r\n' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = `KOM27-Personal-${monat}.csv`; document.body.appendChild(el); el.click(); el.remove();
 }
-function wireAbr(m) {
+function renderAbr() {
+  const m = $('#main'); const B = abrBasis(); const today = todayISO();
+  const jahre = B.jahre.map((j) => j.jahr);
+  if (!S.abrJahr || (S.abrJahr !== 'alle' && !jahre.includes(S.abrJahr))) S.abrJahr = jahre.includes(today.slice(0, 4)) ? today.slice(0, 4) : (jahre[0] || 'alle');
+  const J = S.abrJahr;
+  const mons = B.monate.filter((x) => J === 'alle' || x.monat.startsWith(J));
+  const sum = (l) => l.reduce((a, x) => ({ n: a.n + x.n, netto: a.netto + x.netto, brutto: a.brutto + x.brutto, kosten: a.kosten + x.kosten, plus: a.plus + x.plus, ohne: a.ohne + x.ohne }), { n: 0, netto: 0, brutto: 0, kosten: 0, plus: 0, ohne: 0 });
+  const G = sum(mons), O = sum(mons.filter((x) => !x.b));
+  const anteil = (x) => (x.netto > 0 ? Math.max(0, Math.min(100, (x.kosten / x.netto) * 100)) : 0);
+  const bar = (x, w) => `<span class="ab-bar" style="--w:${w == null ? 100 : w}%"><i style="width:${anteil(x)}%"></i></span>`;
+  const maxN = Math.max(1, ...mons.map((x) => x.netto));
+  // Techniker im gewählten Zeitraum
+  const tech = (S.techs || []).map((t) => { const n = mons.reduce((a, x) => a + (x.tech[t.id] || 0), 0); const k = B.kostenOf(t.id);
+    return { t, n, k, umsatz: n * B.satz, kosten: k === null ? null : n * k, plus: k === null ? null : n * (B.satz - k) }; })
+    .filter((r) => r.n || r.k !== null).sort((a, b) => (b.plus ?? -1e9) - (a.plus ?? -1e9) || b.n - a.n);
+  const fehlt = tech.filter((r) => r.k === null && r.n).length;
+  const zeitraum = J === 'alle' ? 'alle Jahre' : J;
+  const ampel = (p) => (p === null ? '' : p < 0 ? 'neg' : p < 15 ? 'knapp' : 'gut');
+
+  m.innerHTML = `<div class="abx">
+    <div class="ab-top">
+      <div class="ab-jahre" role="tablist">${jahre.slice().reverse().concat(jahre.length > 1 ? ['alle'] : []).map((j) => `<button class="chip ${J === j ? 'on' : ''}" data-abj="${j}">${j === 'alle' ? 'Alle Jahre' : j}</button>`).join('')}</div>
+      <button class="btn small" id="abSaetze">⚙ Sätze${fehlt ? ` <span class="ab-dot" title="Einkaufssatz fehlt"></span>` : ''}</button>
+    </div>
+
+    <section class="ab-hero">
+      <div class="ab-eq">
+        <div><span>Umsatz an ÖPP</span><b>${eur(G.netto)}</b><small>${G.n} Techniker-Tage × ${eur(B.satz)}</small></div>
+        <i>−</i>
+        <div><span>Einkauf Techniker</span><b>${eur(G.kosten)}</b><small>${G.ohne ? `<span class="ab-warn">${G.ohne} Tage ohne Satz</span>` : '&nbsp;'}</small></div>
+        <i>=</i>
+        <div class="ab-plus ${G.plus < 0 ? 'neg' : ''}"><span>Plus</span><b>${eur(G.plus)}</b><small>${pct(G.plus, G.netto)} Marge</small></div>
+      </div>
+      ${bar(G)}
+      <div class="ab-legend"><span><i class="k"></i>Einkauf</span><span><i class="p"></i>Plus</span><span class="spacer"></span><span>brutto ${eur(G.brutto)}</span>${O.n ? `<span class="ab-offen">noch nicht abgerechnet ${eur(O.netto)}</span>` : G.n ? '<span class="ab-ok">✓ alles abgerechnet</span>' : ''}</div>
+    </section>
+
+    ${fehlt ? `<button class="ab-hint" id="abFehlt">⚠️ Bei ${fehlt} Techniker${fehlt > 1 ? 'n' : ''} fehlt der Einkaufssatz – das Plus ist deshalb zu hoch. <u>Jetzt eintragen</u></button>` : ''}
+
+    <section class="card ab-card"><h3>Monate <small>${zeitraum}</small></h3>
+      ${mons.length ? `<div class="ab-mon">${mons.map((x) => { const lauf = x.monat === today.slice(0, 7);
+        return `<div class="ab-mr ${x.b ? 'is-ab' : ''}">
+          <div class="ab-mn"><b>${ABR_MON[+x.monat.slice(5) - 1]}${J === 'alle' ? ' ' + x.monat.slice(0, 4) : ''}</b><small>${x.n} ${x.n === 1 ? 'Tag' : 'Tage'}${lauf ? ' · läuft noch' : ''}</small></div>
+          <div class="ab-mb">${bar(x, Math.round((x.netto / maxN) * 100))}<small>${eur(x.netto)} · Einkauf ${eur(x.kosten)}${x.ohne ? ` <span class="ab-warn">(${x.ohne} ohne Satz)</span>` : ''}</small></div>
+          <div class="ab-mp ${ampel(x.netto ? (x.plus / x.netto) * 100 : null)}"><b>${eur(x.plus)}</b><small>${pct(x.plus, x.netto)}</small></div>
+          <div class="ab-ma">${x.b ? `<span class="ab-pill ok" title="Abgerechnet am ${esc(new Date(x.b.billed_at).toLocaleDateString('de-DE'))}${x.b.satz != B.satz ? ' zu ' + eur(+x.b.satz) + '/Tag' : ''}">✓ abgerechnet</span>${x.nach > 0 ? `<span class="ab-pill warn">+${x.nach} Tag${x.nach > 1 ? 'e' : ''} neu</span>` : ''}<button class="ab-ic" data-abrun="${x.monat}" title="Wieder als offen führen" aria-label="Zurücknehmen">↺</button>`
+            : x.n ? `<button class="btn small" data-abrmk="${x.monat}">${lauf ? 'Abrechnen' : 'Als abgerechnet markieren'}</button>` : ''}
+            ${x.n ? `<button class="ab-ic" data-abcsv="${x.monat}" title="Liste für die Rechnung (CSV)" aria-label="Liste für die Rechnung herunterladen">⬇</button>` : ''}</div>
+        </div>`; }).join('')}</div>
+        <div class="ab-sum"><b>Summe ${zeitraum}</b><span>${G.n} Tage</span><span>${eur(G.netto)} netto</span><span>${eur(G.brutto)} brutto</span><span class="${G.plus < 0 ? 'ab-warn' : 'ab-ok'}">Plus ${eur(G.plus)}</span></div>`
+      : '<p class="muted">In diesem Zeitraum gibt es noch keine gelaufenen Einsätze.</p>'}
+    </section>
+
+    <section class="card ab-card"><h3>Pro Techniker <small>${zeitraum} · sortiert nach Plus</small></h3>
+      ${tech.length ? `<div class="ab-tech">${tech.map((r) => { const pt = r.k === null ? null : B.satz - r.k; const pp = pt === null ? null : (pt / B.satz) * 100;
+        return `<div class="ab-tr">
+          <div class="ab-tn"><b>${esc(r.t.name)}</b><small>${r.t.company ? esc(r.t.company) + ' · ' : ''}${r.n} ${r.n === 1 ? 'Tag' : 'Tage'}</small></div>
+          <div class="ab-tk">${r.k === null ? '<button class="ab-set" data-abset="1">Satz eintragen</button>' : `<small>Einkauf</small>${eur(r.k)}<small>/ Tag</small>`}</div>
+          <div class="ab-tp ${ampel(pp)}">${pt === null ? '<span class="muted">–</span>' : `<b>${eur(pt)}</b><small>Plus / Tag · ${Math.round(pp)} %</small>`}</div>
+          <div class="ab-tt">${r.plus === null ? '<span class="muted">–</span>' : `<b class="${r.plus < 0 ? 'ab-warn' : ''}">${eur(r.plus)}</b><small>Plus gesamt</small>`}</div>
+        </div>`; }).join('')}</div>` : '<p class="muted">Noch keine Techniker mit gelaufenen Einsätzen.</p>'}
+      <p class="note">🟢 ab 15 % Marge · 🟡 unter 15 % · 🔴 Minus. Ein Techniker an einem Tag ist ein Tagessatz, egal wie viele Einsätze. Gezählt wird auch die Excel-Historie von vor der App.</p>
+    </section>
+
+    <dialog id="abDlg" class="ab-dlg"><form method="dialog">
+      <h3>Sätze</h3>
+      <div class="ab-f2"><label>Verkauf an ÖPP<span class="abr-in"><input type="number" id="abrSatz" value="${B.satz}" min="0" step="10"> € netto / Tag</span></label>
+        <label>MwSt.<span class="abr-in"><input type="number" id="abrMwst" value="${B.mwst}" min="0" max="100" step="1"> %</span></label></div>
+      <h4>Einkauf pro Techniker <small>was er uns pro Tag kostet</small></h4>
+      <div class="ab-klist">${(S.techs || []).filter((t) => t.active !== false || B.kostenOf(t.id) !== null).map((t) => { const k = B.kostenOf(t.id);
+        return `<label class="${k === null ? 'leer' : ''}"><span>${esc(t.name)}${t.company ? `<small>${esc(t.company)}</small>` : ''}</span><span class="abr-in"><input type="number" min="0" step="10" data-abrk="${t.id}" value="${k === null ? '' : k}" placeholder="—"> €</span></label>`; }).join('')}</div>
+      <p class="note">Gilt sofort für alle Geräte. Abgerechnete Monate behalten die Werte von damals. Techniker sehen keine Preise.</p>
+      <div class="ab-dlg-f"><button class="btn primary" value="ok">Fertig</button></div>
+    </form></dialog>
+  </div>`;
+
+  // Verdrahtung
+  m.querySelectorAll('[data-abj]').forEach((b) => (b.onclick = () => { S.abrJahr = b.dataset.abj; renderAbr(); }));
+  const dlg = $('#abDlg');
+  const open = (focusEmpty) => { dlg.showModal(); const e = focusEmpty && dlg.querySelector('[data-abrk][value=""]'); if (e) e.focus(); };
+  $('#abSaetze').onclick = () => open(false);
+  m.querySelectorAll('#abFehlt, [data-abset]').forEach((b) => (b.onclick = () => open(true)));
+  dlg.onclose = () => { if (S.abrDirty) { S.abrDirty = false; renderAbr(); } };
+  m.querySelectorAll('[data-abcsv]').forEach((b) => (b.onclick = () => abrRechnungCsv(b.dataset.abcsv)));
+  wireAbr(m, true);
+}
+function wireAbr(m, imDialog) {
   const by = (S.user && S.user.email) || '';
-  const box = m.querySelector('#abrBox'); if (!box) return;
-  box.ontoggle = () => (S.abrOpen = box.open);
+  const redraw = () => (imDialog ? (S.abrDirty = true) : renderMaster());
   const save = async () => { const satz = Math.max(0, +$('#abrSatz').value || 0), mwst = Math.min(100, Math.max(0, +$('#abrMwst').value || 0));
-    const prev = S.abr; S.abr = Object.assign({ monate: [] }, S.abr, { satz, mwst }); renderMaster();
-    try { await store.abrSetConfig(satz, mwst, by); toast('Gespeichert – gilt jetzt überall'); } catch (e) { S.abr = prev; renderMaster(); toast('Speichern hat nicht geklappt'); } };
+    const prev = S.abr; S.abr = Object.assign({ monate: [] }, S.abr, { satz, mwst }); redraw();
+    try { await store.abrSetConfig(satz, mwst, by); toast('Gespeichert – gilt jetzt überall'); } catch (e) { S.abr = prev; redraw(); toast('Speichern hat nicht geklappt'); } };
   ['#abrSatz', '#abrMwst'].forEach((q) => { const el = m.querySelector(q); if (el) el.onchange = save; });
   m.querySelectorAll('[data-abrk]').forEach((inp) => (inp.onchange = async () => {
     const id = inp.dataset.abrk; const v = inp.value.trim() === '' ? null : Math.max(0, +inp.value || 0);
-    const prev = Object.assign({}, (S.abr || {}).kosten); S.abr = Object.assign({ monate: [] }, S.abr); S.abr.kosten = Object.assign({}, prev); if (v === null) delete S.abr.kosten[id]; else S.abr.kosten[id] = v; renderMaster();
-    try { await store.abrSetKosten(id, v); } catch (e) { S.abr.kosten = prev; renderMaster(); toast('Speichern hat nicht geklappt'); } }));
+    inp.closest('label').classList.toggle('leer', v === null);
+    const prev = Object.assign({}, (S.abr || {}).kosten); S.abr = Object.assign({ monate: [] }, S.abr); S.abr.kosten = Object.assign({}, prev); if (v === null) delete S.abr.kosten[id]; else S.abr.kosten[id] = v; redraw();
+    try { await store.abrSetKosten(id, v); } catch (e) { S.abr.kosten = prev; redraw(); toast('Speichern hat nicht geklappt'); } }));
   m.querySelectorAll('[data-abrmk]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.abrmk; const x = abrBasis().monate.find((y) => y.monat === k); if (!x) return;
     if (x.ohne && !confirm(`Für ${x.ohne} Tag${x.ohne > 1 ? 'e' : ''} in diesem Monat fehlt der Einkaufssatz. Trotzdem so festhalten?`)) return;
@@ -1707,12 +1776,10 @@ function renderHours() {
       <button class="btn primary" id="hCsv" ${sl.length ? '' : 'disabled'}>⬇ CSV für Abrechnung</button></div>
     <div class="sumrow wide"><div class="sumbox"><b>${sl.length}</b><span>zugesagte Einsätze</span></div><div class="sumbox"><b>${String(Math.round(totP * 10) / 10).replace('.', ',')}</b><span>Plan-Stunden*</span></div>
       <div class="sumbox ok"><b>${String(Math.round(totI * 10) / 10).replace('.', ',')}</b><span>bestätigte Ist-Stunden</span></div><div class="sumbox ${miss.length ? 'warn' : ''}"><b>${miss.length}</b><span>Zeiten fehlen noch</span></div></div>
-    ${abrHtml()}
     ${cards || '<div class="card"><div class="empty-msg">In diesem Monat noch keine zugesagten Einsätze.</div></div>'}
     <p class="note">* Plan-Stunden = Einsatzzeit aus der Excel abzüglich gesetzlicher Pause (über 6 h: 30 min, über 9 h: 45 min). Ist-Zeiten tragen die Techniker selbst ein – du kannst sie hier auch direkt ändern.</p>
     ${heatHtml()}`;
   $('#hMonth').onchange = (e) => { S.month = e.target.value; renderMaster(); };
-  wireAbr(m);
   m.querySelectorAll('details[data-ht]').forEach((d) => (d.ontoggle = () => { if (d.open) S.openHours = d.dataset.ht; else if (S.openHours === d.dataset.ht) S.openHours = null; }));
   m.querySelectorAll('tr[data-hk] [data-h]').forEach((inp) => (inp.onchange = () => {
     const tr = inp.closest('tr'); const key = tr.dataset.hk; const prev = S.asg[key]; const v = (k) => tr.querySelector(`[data-h="${k}"]`).value;

@@ -1577,6 +1577,31 @@ function heatHtml() {
 }
 
 /* ---------------- Stunden (Master) ---------------- */
+function abrBasis() {
+  const satzR = ls.get('kom27-satz'); const mwstR = ls.get('kom27-mwst');
+  const satz = satzR === null || satzR === undefined ? 580 : +satzR;
+  const mwst = mwstR === null || mwstR === undefined ? 19 : +mwstR;
+  // „in Rechnung gestellt“ = gelaufene Einsätze (zugesagt in der App + Excel-Historie von vor dem Start der App, wie bei den Abzeichen).
+  // Mehrere Einsätze desselben Technikers am selben Tag zählen nur als ein Techniker-Tag (Tagessatz).
+  const rows = (S.techs || []).map((t) => ({ t, n: new Set(abzBasis(t).gelaufen.map((x) => x.date)).size })).filter((r) => r.n).sort((a, b) => b.n - a.n);
+  const nTage = rows.reduce((s2, r) => s2 + r.n, 0);
+  const netto = nTage * satz; const brutto = netto * (1 + mwst / 100);
+  return { satz, mwst, rows, nTage, netto, brutto };
+}
+function abrHtml() {
+  const B = abrBasis();
+  return `<details class="card" id="abrBox" open><summary>💶 Abrechnung Personal <small class="muted">bereits gelaufene Einsätze, Tagessatz je Techniker</small></summary>
+    <div class="abr-satz"><label>Tagessatz <input type="number" id="abrSatz" value="${B.satz}" min="0" step="10"> € netto</label>
+      <label>MwSt. <input type="number" id="abrMwst" value="${B.mwst}" min="0" step="1"> %</label></div>
+    ${B.rows.length ? `<table class="list"><thead><tr><th>Techniker</th><th>Techniker-Tage</th><th>Netto</th></tr></thead><tbody>
+      ${B.rows.map((r) => `<tr><td>${esc(r.t.name)}</td><td>${r.n}</td><td>${eur(r.n * B.satz)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="muted">Noch keine gelaufenen, zugesagten Einsätze.</p>'}
+    <div class="sumrow wide abr-sum"><div class="sumbox"><b>${B.nTage}</b><span>Techniker-Tage insgesamt</span></div>
+      <div class="sumbox ok"><b>${eur(B.netto)}</b><span>Netto gesamt</span></div>
+      <div class="sumbox"><b>${eur(B.brutto - B.netto)}</b><span>MwSt. (${B.mwst}%)</span></div>
+      <div class="sumbox ok"><b>${eur(B.brutto)}</b><span>Brutto gesamt</span></div></div>
+    <p class="note">Zählt alle bisher gelaufenen Einsätze – auch die Excel-Historie von vor dem Start der App – unabhängig vom oben gewählten Monat. Mehrere Einsätze desselben Technikers am selben Tag zählen als ein Techniker-Tag. Reine Kalkulationshilfe, kein Rechnungsexport.</p></details>`;
+}
 function renderHours() {
   const m = $('#main'); const today = todayISO();
   if (!S.month) S.month = today.slice(0, 7);
@@ -1608,10 +1633,13 @@ function renderHours() {
       <button class="btn primary" id="hCsv" ${sl.length ? '' : 'disabled'}>⬇ CSV für Abrechnung</button></div>
     <div class="sumrow wide"><div class="sumbox"><b>${sl.length}</b><span>zugesagte Einsätze</span></div><div class="sumbox"><b>${String(Math.round(totP * 10) / 10).replace('.', ',')}</b><span>Plan-Stunden*</span></div>
       <div class="sumbox ok"><b>${String(Math.round(totI * 10) / 10).replace('.', ',')}</b><span>bestätigte Ist-Stunden</span></div><div class="sumbox ${miss.length ? 'warn' : ''}"><b>${miss.length}</b><span>Zeiten fehlen noch</span></div></div>
+    ${abrHtml()}
     ${cards || '<div class="card"><div class="empty-msg">In diesem Monat noch keine zugesagten Einsätze.</div></div>'}
     <p class="note">* Plan-Stunden = Einsatzzeit aus der Excel abzüglich gesetzlicher Pause (über 6 h: 30 min, über 9 h: 45 min). Ist-Zeiten tragen die Techniker selbst ein – du kannst sie hier auch direkt ändern.</p>
     ${heatHtml()}`;
   $('#hMonth').onchange = (e) => { S.month = e.target.value; renderMaster(); };
+  if ($('#abrSatz')) $('#abrSatz').onchange = (e) => { ls.set('kom27-satz', Math.max(0, +e.target.value || 0)); renderMaster(); };
+  if ($('#abrMwst')) $('#abrMwst').onchange = (e) => { ls.set('kom27-mwst', Math.max(0, +e.target.value || 0)); renderMaster(); };
   m.querySelectorAll('details[data-ht]').forEach((d) => (d.ontoggle = () => { if (d.open) S.openHours = d.dataset.ht; else if (S.openHours === d.dataset.ht) S.openHours = null; }));
   m.querySelectorAll('tr[data-hk] [data-h]').forEach((inp) => (inp.onchange = () => {
     const tr = inp.closest('tr'); const key = tr.dataset.hk; const prev = S.asg[key]; const v = (k) => tr.querySelector(`[data-h="${k}"]`).value;
@@ -2525,6 +2553,7 @@ const legalBreak = (h) => (h > 9 ? 45 : h > 6 ? 30 : 0); // Pause nach ArbZG in 
 function planHours(s) { const p = parseSpan(s.zeit); if (!p) return 0; const g = p[1] - p[0]; return g - legalBreak(g) / 60; }
 function actualHours(a) { if (!a || !a.actual_start) return null; const st = toH(a.actual_start); let en = toH(a.actual_end); if (st === null || en === null) return null; if (en <= st) en += 24; return Math.max(0, en - st - (a.break_min || 0) / 60); }
 const fmtH = (h) => (Math.round(h * 100) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' h';
+const eur = (n) => (Math.round((n || 0) * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const planFrom = (s) => { const m = /(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})/.exec(s.zeit || ''); return m ? [pad(+m[1]) + ':' + m[2], pad(+m[3]) + ':' + m[4]] : ['', '']; };
 function timeForm(s, a) {
   const [ps, pe] = planFrom(s); const st = a.actual_start || ps; const en = a.actual_end || pe;

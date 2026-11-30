@@ -756,3 +756,10 @@ drop policy if exists abr_config_admin on public.abr_config;
 create policy abr_config_admin on public.abr_config for all to authenticated using (public.is_admin()) with check (public.is_admin());
 drop policy if exists abr_monate_admin on public.abr_monate;
 create policy abr_monate_admin on public.abr_monate for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- v38: Einkaufssätze pro Techniker (nur Master), Kosten beim Abrechnen einfrieren
+create table if not exists public.tech_kosten (tech_id uuid primary key references public.technicians(id) on delete cascade, satz numeric not null check (satz >= 0), updated_at timestamptz not null default now());
+alter table public.tech_kosten enable row level security;
+drop policy if exists tech_kosten_admin on public.tech_kosten;
+create policy tech_kosten_admin on public.tech_kosten for all to authenticated using (public.is_admin()) with check (public.is_admin());
+alter table public.abr_monate add column if not exists kosten numeric;

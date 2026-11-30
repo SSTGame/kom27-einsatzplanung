@@ -1139,5 +1139,26 @@ body.kiosk-on { overflow: hidden; }
 .abr-eur small { display: block; color: var(--muted); font-size: 12px; }
 .abr-st { color: var(--st-zugesagt); font-weight: 600; font-size: 13px; }
 .abr-tab tfoot td { font-weight: 700; border-top: 2px solid var(--line); padding-top: 8px; }
-@media (max-width: 560px) { .abr-tab th:nth-child(4), .abr-tab td:nth-child(4) { display: block; } .abr-tab tr { display: grid; grid-template-columns: 1fr auto auto; } .abr-tab td:nth-child(4) { grid-column: 1 / -1; padding-top: 0; } .abr-tab thead th:nth-child(4) { display: none; } }
+@media (max-width: 560px) { .abr-tab thead { display: none; } .abr-tab tr { display: grid; grid-template-columns: 1fr auto auto; gap: 0 10px; } .abr-tab td:nth-child(4)::before { content: 'Einkauf '; color: var(--muted); font-size: 11px; } .abr-tab td:nth-child(5)::before { content: 'Plus '; color: var(--muted); font-size: 11px; } .abr-tab td:nth-child(4) { grid-column: 2 / 3; } .abr-tab td:nth-child(5) { grid-column: 3 / 4; } .abr-tab td:nth-child(6) { grid-column: 1 / -1; padding-top: 4px; } }
 @media (max-width: 560px) { .abr-tab tbody td { border-bottom: 0; } .abr-tab tbody tr { border-bottom: 1px solid var(--line); padding-bottom: 6px; } }
+.abr-pos { color: var(--st-zugesagt); }
+.abr-neg { color: var(--st-leer); }
+.abr-eur b { font-weight: 700; }
+.abr-tt td small, .abr-tt td b + small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.abr-in { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.abr-in input { width: 76px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg, var(--panel)); color: var(--text); font-size: 14px; }
+.abr-in input:placeholder-shown { border-style: dashed; border-color: var(--st-leer); }
+@media (max-width: 560px) {
+  .abr-tt thead { display: none; }
+  .abr-tt tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .abr-tt td { border: 0; padding: 2px 0; }
+  .abr-tt td:nth-child(1) { grid-column: 1 / -1; }
+  .abr-tt td:nth-child(n+2)::before { display: block; font-size: 11px; color: var(--muted); }
+  .abr-tt td:nth-child(2)::before { content: 'Einkauf / Tag'; } .abr-tt td:nth-child(3)::before { content: 'Plus / Tag'; }
+  .abr-tt td:nth-child(4)::before { content: 'Tage'; } .abr-tt td:nth-child(5)::before { content: 'Umsatz'; }
+  .abr-tt td:nth-child(6)::before { content: 'Einkauf'; } .abr-tt td:nth-child(7)::before { content: 'Plus'; }
+  .abr-tab tr { grid-template-columns: 1fr auto auto; }
+  .abr-tab td:nth-child(4), .abr-tab td:nth-child(5) { font-size: 13px; }
+  .abr-tab th:nth-child(4), .abr-tab th:nth-child(5) { display: none; }
+}
+@media (max-width: 560px) { #abrBox table.list td { border: 0 !important; } #abrBox table.list tbody tr { border-bottom: 1px solid var(--line); } }

@@ -1163,7 +1163,7 @@ body.kiosk-on { overflow: hidden; }
 }
 @media (max-width: 560px) { #abrBox table.list td { border: 0 !important; } #abrBox table.list tbody tr { border-bottom: 1px solid var(--line); } }
 /* ---------- Abrechnung (Tab) ---------- */
-.abx { --ab-k: color-mix(in srgb, var(--muted) 38%, var(--panel)); --ab-p: var(--st-zugesagt); --ab-gelb: #c98a00; --ab-rot: var(--st-leer); }
+.abx { --ab-k: color-mix(in srgb, var(--muted) 38%, var(--panel)); --ab-p: var(--accent-text, var(--accent)); --ab-pf: var(--accent); --ab-gelb: #c98a00; --ab-rot: var(--st-leer); }
 .ab-top { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
 .ab-jahre { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
 .ab-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ab-rot); margin-left: 4px; vertical-align: middle; }
@@ -1175,12 +1175,12 @@ body.kiosk-on { overflow: hidden; }
 .ab-eq small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 4px; min-height: 1.2em; }
 .ab-plus b { color: var(--ab-p); font-size: clamp(26px, 4vw, 42px); }
 .ab-plus.neg b { color: var(--ab-rot); }
-.ab-bar { display: block; height: 10px; width: var(--w, 100%); min-width: 6px; border-radius: 6px; background: var(--ab-p); overflow: hidden; }
+.ab-bar { display: block; height: 10px; width: var(--w, 100%); min-width: 6px; border-radius: 6px; background: var(--ab-pf); overflow: hidden; }
 .ab-bar i { display: block; height: 100%; background: var(--ab-k); border-right: 2px solid var(--panel); }
 .ab-hero .ab-bar { height: 14px; border-radius: 8px; }
 .ab-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
 .ab-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-.ab-legend i.k { background: var(--ab-k); } .ab-legend i.p { background: var(--ab-p); }
+.ab-legend i.k { background: var(--ab-k); } .ab-legend i.p { background: var(--ab-pf); }
 .ab-offen { color: var(--ab-rot); font-weight: 600; }
 .ab-ok { color: var(--ab-p); font-weight: 600; }
 .ab-warn { color: var(--ab-rot); }
@@ -1254,3 +1254,11 @@ body.kiosk-on { overflow: hidden; }
 .ak-eigen input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 .ak-vor { display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 14px; background: var(--bg); margin-bottom: 10px; }
 .ak-f { display: flex; justify-content: flex-end; }
+
+/* Abrechnung folgt der gewählten Farbe; Ampelpunkt vor der Marge */
+.abx .ab-mp small::before, .abx .ab-tp small::before, .ab-lg { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; background: var(--muted); }
+.abx .ab-mp.gut small::before, .abx .ab-tp.gut small::before, .ab-lg.gut { background: var(--ab-pf); }
+.abx .ab-mp.knapp small::before, .abx .ab-tp.knapp small::before, .ab-lg.knapp { background: var(--ab-gelb); }
+.abx .ab-mp.neg small::before, .abx .ab-tp.neg small::before, .ab-lg.neg { background: var(--ab-rot); }
+.abx .ab-pill.ok { background: color-mix(in srgb, var(--ab-pf) 13%, var(--panel)); }
+@media (max-width: 760px) { .abx .ab-mr { grid-template-columns: minmax(0, 1fr) auto; } .abx .ab-mp small::before, .abx .ab-tp small::before { vertical-align: 1px; } }

@@ -1698,7 +1698,7 @@ function renderAbr() {
           <div class="ab-tp ${ampel(pp)}">${pt === null ? '<span class="muted">–</span>' : `<b>${eur(pt)}</b><small>Plus / Tag · ${Math.round(pp)} %</small>`}</div>
           <div class="ab-tt">${r.plus === null ? '<span class="muted">–</span>' : `<b class="${r.plus < 0 ? 'ab-warn' : ''}">${eur(r.plus)}</b><small>Plus gesamt</small>`}</div>
         </div>`; }).join('')}</div>` : '<p class="muted">Noch keine Techniker mit gelaufenen Einsätzen.</p>'}
-      <p class="note">🟢 ab 15 % Marge · 🟡 unter 15 % · 🔴 Minus. Ein Techniker an einem Tag ist ein Tagessatz, egal wie viele Einsätze. Gezählt wird auch die Excel-Historie von vor der App.</p>
+      <p class="note"><span class="ab-lg gut"></span>ab 15 % Marge · <span class="ab-lg knapp"></span>unter 15 % · <span class="ab-lg neg"></span>Minus. Ein Techniker an einem Tag ist ein Tagessatz, egal wie viele Einsätze. Gezählt wird auch die Excel-Historie von vor der App.</p>
     </section>
 
     <dialog id="abDlg" class="ab-dlg"><form method="dialog">

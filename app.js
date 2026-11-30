@@ -22,6 +22,10 @@ const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch 
 
 /* ---------------- Datenschicht ---------------- */
 const DemoStore = {
+  async abrLoad() { const d = this.d(); const a = d.abr || {}; return { satz: a.satz ?? 580, mwst: a.mwst ?? 19, monate: (a.monate || []).slice().sort((x, y) => x.monat.localeCompare(y.monat)) }; },
+  async abrSetConfig(satz, mwst) { const d = this.d(); d.abr = Object.assign({ monate: [] }, d.abr, { satz, mwst }); this.w(d); },
+  async abrMark(row) { const d = this.d(); d.abr = Object.assign({ satz: 580, mwst: 19, monate: [] }, d.abr); d.abr.monate = d.abr.monate.filter((x) => x.monat !== row.monat).concat([Object.assign({ billed_at: nowISO() }, row)]); this.w(d); },
+  async abrUnmark(monat) { const d = this.d(); if (d.abr) d.abr.monate = (d.abr.monate || []).filter((x) => x.monat !== monat); this.w(d); },
   K: 'kom27-demo-v1', U: 'kom27-demo-user',
   d() { return ls.get(this.K) || { plan: null, techs: [], asg: {} }; },
   w(d) { ls.set(this.K, d); },
@@ -196,6 +200,11 @@ function makeSupabaseStore() {
     async removeInterest(key, tech_id) { chk(await sb.from('offer_interest').delete().eq('slot_key', key).eq('tech_id', tech_id)); },
     async logTime(_email, key, st, en, brk, note) { chk(await sb.rpc('log_time', { p_slot: key, p_start: st, p_end: en, p_break: brk, p_note: note || '' })); },
     // Es können mehrere Listen hinterlegt sein (z. B. 2026 und 2027) – id 1, 2, 3 …
+    async abrLoad() { const c = await sb.from('abr_config').select('satz, mwst').eq('id', 1).maybeSingle(); const m = await sb.from('abr_monate').select('*').order('monat');
+      return { satz: c.data ? +c.data.satz : 580, mwst: c.data ? +c.data.mwst : 19, monate: m.error ? [] : m.data || [] }; },
+    async abrSetConfig(satz, mwst, by) { chk(await sb.from('abr_config').upsert({ id: 1, satz, mwst, updated_at: nowISO(), updated_by: by || null })); },
+    async abrMark(row) { chk(await sb.from('abr_monate').upsert(row)); },
+    async abrUnmark(monat) { chk(await sb.from('abr_monate').delete().eq('monat', monat)); },
     async getSync() { const r = await sb.from('excel_sync').select('id, label, share_url, hash, fetched_at, changed_at, last_try, last_error').order('id'); return r.error ? [] : r.data; },
     async getSyncFile(id) { return chk(await sb.from('excel_file').select('hash, b64').eq('id', id || 1).maybeSingle()); },
     async syncNow() { const { data, error } = await sb.functions.invoke('excel-sync', { body: {} }); if (error) throw error; return data || {}; },
@@ -213,7 +222,7 @@ const store = DEMO ? DemoStore : makeSupabaseStore();
 /* ---------------- Zustand ---------------- */
 const S = { user: null, admin: false, plan: null, techs: [], asg: {}, unav: [], tab: 'plan', month: '', onlyOpen: false, recovery: false };
 
-async function reload() { const d = await store.loadAll(); S.plan = d.plan && window.KOM27Parser && KOM27Parser.mergeDays ? Object.assign({}, d.plan, { days: KOM27Parser.mergeDays(d.plan.days) }) : d.plan; S.techs = d.techs; S.asg = d.asg; S.unav = d.unav || []; S.pushEmails = new Set(d.pushEmails || []); S.coll = d.coll || []; S.offers = d.offers || []; S.interest = d.interest || []; S.kb = d.kb || []; S.msgs = d.msgs || []; S.done = d.done || []; S.notes = d.notes || []; S.alarms = d.alarms || []; S.cat = d.cat || []; S.vreq = d.vreq || []; S.game = d.game || null; S.edits = {}; (d.edits || []).forEach((x) => (S.edits[x.slot_key] = x)); S.komAsg = {}; (d.kom || []).forEach((x) => (S.komAsg[x.slot_key] = x)); S.viewers = (S.admin || S.viewer) && store.getViewers ? await store.getViewers() : []; S.sync = S.admin && store.getSync ? await store.getSync().catch(() => []) : []; if (window.KOM27Fun) KOM27Fun.sync(); }
+async function reload() { const d = await store.loadAll(); S.plan = d.plan && window.KOM27Parser && KOM27Parser.mergeDays ? Object.assign({}, d.plan, { days: KOM27Parser.mergeDays(d.plan.days) }) : d.plan; S.techs = d.techs; S.asg = d.asg; S.unav = d.unav || []; S.pushEmails = new Set(d.pushEmails || []); S.coll = d.coll || []; S.offers = d.offers || []; S.interest = d.interest || []; S.kb = d.kb || []; S.msgs = d.msgs || []; S.done = d.done || []; S.notes = d.notes || []; S.alarms = d.alarms || []; S.cat = d.cat || []; S.vreq = d.vreq || []; S.game = d.game || null; S.edits = {}; (d.edits || []).forEach((x) => (S.edits[x.slot_key] = x)); S.komAsg = {}; (d.kom || []).forEach((x) => (S.komAsg[x.slot_key] = x)); S.viewers = (S.admin || S.viewer) && store.getViewers ? await store.getViewers() : []; S.sync = S.admin && store.getSync ? await store.getSync().catch(() => []) : []; S.abr = S.admin && store.abrLoad ? await store.abrLoad().catch(() => null) : null; if (window.KOM27Fun) KOM27Fun.sync(); }
 const offerOf = (key) => (S.offers || []).find((o) => o.slot_key === key);
 const interestOf = (key) => (S.interest || []).filter((i) => i.slot_key === key);
 
@@ -1577,30 +1586,67 @@ function heatHtml() {
 }
 
 /* ---------------- Stunden (Master) ---------------- */
+const ABR_MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+// Abrechnung: gelaufene Techniker-Tage (App-Zusagen + Excel-Historie wie bei den Abzeichen), pro Monat und Jahr.
+// Ein Techniker an einem Tag = ein Tagessatz, egal wie viele Einsätze. Abgerechnete Monate sind mit Satz und Tagen eingefroren.
 function abrBasis() {
-  const satzR = ls.get('kom27-satz'); const mwstR = ls.get('kom27-mwst');
-  const satz = satzR === null || satzR === undefined ? 580 : +satzR;
-  const mwst = mwstR === null || mwstR === undefined ? 19 : +mwstR;
-  // „in Rechnung gestellt“ = gelaufene Einsätze (zugesagt in der App + Excel-Historie von vor dem Start der App, wie bei den Abzeichen).
-  // Mehrere Einsätze desselben Technikers am selben Tag zählen nur als ein Techniker-Tag (Tagessatz).
-  const rows = (S.techs || []).map((t) => ({ t, n: new Set(abzBasis(t).gelaufen.map((x) => x.date)).size })).filter((r) => r.n).sort((a, b) => b.n - a.n);
-  const nTage = rows.reduce((s2, r) => s2 + r.n, 0);
-  const netto = nTage * satz; const brutto = netto * (1 + mwst / 100);
-  return { satz, mwst, rows, nTage, netto, brutto };
+  const A = S.abr || {};
+  const satz = A.satz ?? 580, mwst = A.mwst ?? 19;
+  const billed = {}; (A.monate || []).forEach((x) => (billed[x.monat] = x));
+  const mon = {}; const perTech = [];
+  (S.techs || []).forEach((t) => {
+    const tage = [...new Set(abzBasis(t).gelaufen.map((x) => x.date))];
+    if (tage.length) perTech.push({ t, n: tage.length });
+    tage.forEach((d) => { const k = d.slice(0, 7); const e = (mon[k] = mon[k] || { monat: k, tage: 0, tech: {} }); e.tage++; e.tech[t.id] = (e.tech[t.id] || 0) + 1; });
+  });
+  Object.keys(billed).forEach((k) => (mon[k] = mon[k] || { monat: k, tage: 0, tech: {} }));
+  const monate = Object.values(mon).sort((a, b) => b.monat.localeCompare(a.monat)).map((m) => {
+    const b = billed[m.monat];
+    const s2 = b ? +b.satz : satz, w = b ? +b.mwst : mwst, n = b ? +b.tage : m.tage;
+    const netto = b ? +b.netto : n * s2;
+    return Object.assign(m, { b, satz: s2, mwst: w, n, netto, brutto: netto * (1 + w / 100), nach: b ? m.tage - +b.tage : 0 });
+  });
+  const sum = (l) => l.reduce((acc, m) => ({ n: acc.n + m.n, netto: acc.netto + m.netto, brutto: acc.brutto + m.brutto }), { n: 0, netto: 0, brutto: 0 });
+  const jahre = [...new Set(monate.map((m) => m.monat.slice(0, 4)))].sort().reverse().map((j) => { const l = monate.filter((m) => m.monat.startsWith(j));
+    return { jahr: j, monate: l, ges: sum(l), ab: sum(l.filter((m) => m.b)), offen: sum(l.filter((m) => !m.b)) }; });
+  perTech.sort((a, b) => b.n - a.n);
+  return { satz, mwst, monate, jahre, perTech, ges: sum(monate), ab: sum(monate.filter((m) => m.b)), offen: sum(monate.filter((m) => !m.b)) };
 }
 function abrHtml() {
-  const B = abrBasis();
-  return `<details class="card" id="abrBox" open><summary>💶 Abrechnung Personal <small class="muted">bereits gelaufene Einsätze, Tagessatz je Techniker</small></summary>
+  const B = abrBasis(); const today = todayISO();
+  const box = (b, l, cls) => `<div class="sumbox ${cls || ''}"><b>${b}</b><span>${l}</span></div>`;
+  const nb = (x) => `${eur(x.netto)}<small>${eur(x.brutto)} brutto</small>`;
+  const monRow = (m) => { const lauf = m.monat === today.slice(0, 7);
+    return `<tr class="${m.b ? 'abr-ok' : ''}"><td><b>${ABR_MON[+m.monat.slice(5) - 1]}</b>${lauf ? ' <small class="muted">läuft noch</small>' : ''}</td><td>${m.n}</td><td class="abr-eur">${nb(m)}</td>
+      <td>${m.b ? `<span class="abr-st">✓ abgerechnet ${esc(new Date(m.b.billed_at).toLocaleDateString('de-DE'))}</span>${m.b.satz != B.satz ? ` <small class="muted">(${eur(+m.b.satz)}/Tag)</small>` : ''}${m.nach > 0 ? `<div class="warn small">+${m.nach} Tag${m.nach > 1 ? 'e' : ''} seitdem dazugekommen</div>` : ''} <button class="linkbtn" data-abrun="${m.monat}">zurücknehmen</button>`
+        : m.n ? `<button class="btn small" data-abrmk="${m.monat}">Als abgerechnet markieren</button>` : ''}</td></tr>`; };
+  return `<details class="card" id="abrBox" ${S.abrOpen === false ? '' : 'open'}><summary>💶 Abrechnung Personal <small class="muted">Tagessatz je Techniker-Tag</small></summary>
     <div class="abr-satz"><label>Tagessatz <input type="number" id="abrSatz" value="${B.satz}" min="0" step="10"> € netto</label>
-      <label>MwSt. <input type="number" id="abrMwst" value="${B.mwst}" min="0" step="1"> %</label></div>
-    ${B.rows.length ? `<table class="list"><thead><tr><th>Techniker</th><th>Techniker-Tage</th><th>Netto</th></tr></thead><tbody>
-      ${B.rows.map((r) => `<tr><td>${esc(r.t.name)}</td><td>${r.n}</td><td>${eur(r.n * B.satz)}</td></tr>`).join('')}
-      </tbody></table>` : '<p class="muted">Noch keine gelaufenen, zugesagten Einsätze.</p>'}
-    <div class="sumrow wide abr-sum"><div class="sumbox"><b>${B.nTage}</b><span>Techniker-Tage insgesamt</span></div>
-      <div class="sumbox ok"><b>${eur(B.netto)}</b><span>Netto gesamt</span></div>
-      <div class="sumbox"><b>${eur(B.brutto - B.netto)}</b><span>MwSt. (${B.mwst}%)</span></div>
-      <div class="sumbox ok"><b>${eur(B.brutto)}</b><span>Brutto gesamt</span></div></div>
-    <p class="note">Zählt alle bisher gelaufenen Einsätze – auch die Excel-Historie von vor dem Start der App – unabhängig vom oben gewählten Monat. Mehrere Einsätze desselben Technikers am selben Tag zählen als ein Techniker-Tag. Reine Kalkulationshilfe, kein Rechnungsexport.</p></details>`;
+      <label>MwSt. <input type="number" id="abrMwst" value="${B.mwst}" min="0" max="100" step="1"> %</label><small class="muted">gilt für alle Geräte · abgerechnete Monate behalten ihren Satz</small></div>
+    <div class="sumrow wide abr-sum">${box(B.ges.n, 'Techniker-Tage insgesamt')}${box(eur(B.ges.netto), 'Netto gesamt (alle Jahre)', 'ok')}${box(eur(B.ges.brutto), 'Brutto gesamt (alle Jahre)', 'ok')}${box(eur(B.offen.netto), 'noch nicht abgerechnet (netto)', B.offen.n ? 'warn' : '')}</div>
+    ${B.jahre.map((J, i) => `<details class="abr-jahr" ${i === 0 ? 'open' : ''}><summary><b>${J.jahr}</b><span>${J.ges.n} Tage</span><span>${eur(J.ges.netto)} netto</span><span>${eur(J.ges.brutto)} brutto</span>${J.offen.n ? `<span class="warn">offen ${eur(J.offen.netto)}</span>` : '<span class="ok">✓ alles abgerechnet</span>'}</summary>
+      <table class="list abr-tab"><thead><tr><th>Monat</th><th>Tage</th><th>Netto</th><th></th></tr></thead><tbody>${J.monate.map(monRow).join('')}</tbody>
+      <tfoot><tr><td>Summe ${J.jahr}</td><td>${J.ges.n}</td><td class="abr-eur">${nb(J.ges)}</td><td>${J.ab.n ? `abgerechnet ${eur(J.ab.netto)}` : ''}</td></tr></tfoot></table></details>`).join('') || '<p class="muted">Noch keine gelaufenen Einsätze.</p>'}
+    ${B.perTech.length ? `<details class="abr-jahr"><summary><b>Pro Techniker</b><span>alle Jahre</span></summary><table class="list"><thead><tr><th>Techniker</th><th>Tage</th><th>Netto</th></tr></thead><tbody>
+      ${B.perTech.map((r) => `<tr><td>${esc(r.t.name)}</td><td>${r.n}</td><td>${eur(r.n * B.satz)}</td></tr>`).join('')}</tbody></table></details>` : ''}
+    <p class="note">Gezählt werden alle gelaufenen Einsätze – auch die Excel-Historie von vor dem Start der App. Mehrere Einsätze eines Technikers am selben Tag zählen als ein Techniker-Tag. Beim Markieren werden Tage und Satz des Monats festgehalten.</p></details>`;
+}
+function wireAbr(m) {
+  const by = (S.user && S.user.email) || '';
+  const box = m.querySelector('#abrBox'); if (!box) return;
+  box.ontoggle = () => (S.abrOpen = box.open);
+  const save = async () => { const satz = Math.max(0, +$('#abrSatz').value || 0), mwst = Math.min(100, Math.max(0, +$('#abrMwst').value || 0));
+    const prev = S.abr; S.abr = Object.assign({ monate: [] }, S.abr, { satz, mwst }); renderMaster();
+    try { await store.abrSetConfig(satz, mwst, by); toast('Gespeichert – gilt jetzt überall'); } catch (e) { S.abr = prev; renderMaster(); toast('Speichern hat nicht geklappt'); } };
+  ['#abrSatz', '#abrMwst'].forEach((q) => { const el = m.querySelector(q); if (el) el.onchange = save; });
+  m.querySelectorAll('[data-abrmk]').forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.abrmk; const x = abrBasis().monate.find((y) => y.monat === k); if (!x) return;
+    const row = { monat: k, satz: x.satz, mwst: x.mwst, tage: x.n, netto: x.n * x.satz, billed_by: by };
+    b.disabled = true;
+    try { await store.abrMark(row); S.abr = await store.abrLoad(); renderMaster(); toast(`${ABR_MON[+k.slice(5) - 1]} als abgerechnet markiert`); } catch (e) { b.disabled = false; toast('Hat nicht geklappt'); } }));
+  m.querySelectorAll('[data-abrun]').forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.abrun; if (!confirm(`${ABR_MON[+k.slice(5) - 1]} ${k.slice(0, 4)} wieder als „nicht abgerechnet“ führen?`)) return;
+    try { await store.abrUnmark(k); S.abr = await store.abrLoad(); renderMaster(); } catch (e) { toast('Hat nicht geklappt'); } }));
 }
 function renderHours() {
   const m = $('#main'); const today = todayISO();
@@ -1638,8 +1684,7 @@ function renderHours() {
     <p class="note">* Plan-Stunden = Einsatzzeit aus der Excel abzüglich gesetzlicher Pause (über 6 h: 30 min, über 9 h: 45 min). Ist-Zeiten tragen die Techniker selbst ein – du kannst sie hier auch direkt ändern.</p>
     ${heatHtml()}`;
   $('#hMonth').onchange = (e) => { S.month = e.target.value; renderMaster(); };
-  if ($('#abrSatz')) $('#abrSatz').onchange = (e) => { ls.set('kom27-satz', Math.max(0, +e.target.value || 0)); renderMaster(); };
-  if ($('#abrMwst')) $('#abrMwst').onchange = (e) => { ls.set('kom27-mwst', Math.max(0, +e.target.value || 0)); renderMaster(); };
+  wireAbr(m);
   m.querySelectorAll('details[data-ht]').forEach((d) => (d.ontoggle = () => { if (d.open) S.openHours = d.dataset.ht; else if (S.openHours === d.dataset.ht) S.openHours = null; }));
   m.querySelectorAll('tr[data-hk] [data-h]').forEach((inp) => (inp.onchange = () => {
     const tr = inp.closest('tr'); const key = tr.dataset.hk; const prev = S.asg[key]; const v = (k) => tr.querySelector(`[data-h="${k}"]`).value;

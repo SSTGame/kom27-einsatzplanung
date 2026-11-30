@@ -1128,3 +1128,16 @@ body.kiosk-on { overflow: hidden; }
 .abr-satz input { width: 72px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 14px; }
 #abrBox table.list { margin-bottom: 14px; }
 .abr-sum .sumbox b { white-space: nowrap; font-size: clamp(18px, 5.2vw, 28px); }
+.abr-satz small { flex-basis: 100%; }
+.abr-jahr { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; padding: 0 12px; background: var(--panel); }
+.abr-jahr > summary { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 12px 0; cursor: pointer; font-size: 14px; color: var(--muted); }
+.abr-jahr > summary b { font-size: 18px; color: var(--text); margin-right: 4px; }
+.abr-jahr > summary .warn { color: var(--st-leer); font-weight: 600; }
+.abr-jahr > summary .ok { color: var(--st-zugesagt); font-weight: 600; }
+.abr-tab td { vertical-align: top; }
+.abr-eur { white-space: nowrap; }
+.abr-eur small { display: block; color: var(--muted); font-size: 12px; }
+.abr-st { color: var(--st-zugesagt); font-weight: 600; font-size: 13px; }
+.abr-tab tfoot td { font-weight: 700; border-top: 2px solid var(--line); padding-top: 8px; }
+@media (max-width: 560px) { .abr-tab th:nth-child(4), .abr-tab td:nth-child(4) { display: block; } .abr-tab tr { display: grid; grid-template-columns: 1fr auto auto; } .abr-tab td:nth-child(4) { grid-column: 1 / -1; padding-top: 0; } .abr-tab thead th:nth-child(4) { display: none; } }
+@media (max-width: 560px) { .abr-tab tbody td { border-bottom: 0; } .abr-tab tbody tr { border-bottom: 1px solid var(--line); padding-bottom: 6px; } }

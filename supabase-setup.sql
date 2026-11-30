@@ -745,3 +745,14 @@ as $function$
       )
   );
 $function$;
+
+-- v37: Abrechnung – Tagessatz/MwSt. für alle, abgerechnete Monate eingefroren
+create table if not exists public.abr_config (id int primary key default 1 check (id = 1), satz numeric not null default 580 check (satz >= 0), mwst numeric not null default 19 check (mwst >= 0 and mwst <= 100), updated_at timestamptz not null default now(), updated_by text);
+insert into public.abr_config (id) values (1) on conflict do nothing;
+create table if not exists public.abr_monate (monat text primary key check (monat ~ '^\d{4}-\d{2}$'), satz numeric not null, mwst numeric not null, tage int not null, netto numeric not null, billed_at timestamptz not null default now(), billed_by text);
+alter table public.abr_config enable row level security;
+alter table public.abr_monate enable row level security;
+drop policy if exists abr_config_admin on public.abr_config;
+create policy abr_config_admin on public.abr_config for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists abr_monate_admin on public.abr_monate;
+create policy abr_monate_admin on public.abr_monate for all to authenticated using (public.is_admin()) with check (public.is_admin());

@@ -763,3 +763,7 @@ alter table public.tech_kosten enable row level security;
 drop policy if exists tech_kosten_admin on public.tech_kosten;
 create policy tech_kosten_admin on public.tech_kosten for all to authenticated using (public.is_admin()) with check (public.is_admin());
 alter table public.abr_monate add column if not exists kosten numeric;
+
+-- v39: Techniker als fest oder Freelancer kennzeichnen (Abrechnung)
+alter table public.tech_kosten add column if not exists fest boolean;
+alter table public.tech_kosten alter column satz drop not null;

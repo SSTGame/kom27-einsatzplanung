@@ -22,7 +22,8 @@ const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch 
 
 /* ---------------- Datenschicht ---------------- */
 const DemoStore = {
-  async abrLoad() { const d = this.d(); const a = d.abr || {}; return { satz: a.satz ?? 580, mwst: a.mwst ?? 19, monate: (a.monate || []).slice().sort((x, y) => x.monat.localeCompare(y.monat)), kosten: Object.assign({}, a.kosten) }; },
+  async abrLoad() { const d = this.d(); const a = d.abr || {}; return { satz: a.satz ?? 580, mwst: a.mwst ?? 19, monate: (a.monate || []).slice().sort((x, y) => x.monat.localeCompare(y.monat)), kosten: Object.assign({}, a.kosten), fest: Object.assign({}, a.fest) }; },
+  async abrSetFest(tech_id, fest) { const d = this.d(); d.abr = Object.assign({ monate: [] }, d.abr); d.abr.fest = Object.assign({}, d.abr.fest); d.abr.fest[tech_id] = !!fest; this.w(d); },
   async abrSetKosten(tech_id, satz) { const d = this.d(); d.abr = Object.assign({ monate: [] }, d.abr); d.abr.kosten = Object.assign({}, d.abr.kosten); if (satz === null) delete d.abr.kosten[tech_id]; else d.abr.kosten[tech_id] = satz; this.w(d); },
   async abrSetConfig(satz, mwst) { const d = this.d(); d.abr = Object.assign({ monate: [] }, d.abr, { satz, mwst }); this.w(d); },
   async abrMark(row) { const d = this.d(); d.abr = Object.assign({ satz: 580, mwst: 19, monate: [] }, d.abr); d.abr.monate = d.abr.monate.filter((x) => x.monat !== row.monat).concat([Object.assign({ billed_at: nowISO() }, row)]); this.w(d); },
@@ -201,10 +202,11 @@ function makeSupabaseStore() {
     async removeInterest(key, tech_id) { chk(await sb.from('offer_interest').delete().eq('slot_key', key).eq('tech_id', tech_id)); },
     async logTime(_email, key, st, en, brk, note) { chk(await sb.rpc('log_time', { p_slot: key, p_start: st, p_end: en, p_break: brk, p_note: note || '' })); },
     // Es können mehrere Listen hinterlegt sein (z. B. 2026 und 2027) – id 1, 2, 3 …
-    async abrLoad() { const c = await sb.from('abr_config').select('satz, mwst').eq('id', 1).maybeSingle(); const m = await sb.from('abr_monate').select('*').order('monat'); const k = await sb.from('tech_kosten').select('tech_id, satz');
-      const kosten = {}; (k.error ? [] : k.data || []).forEach((x) => (kosten[x.tech_id] = +x.satz));
-      return { satz: c.data ? +c.data.satz : 580, mwst: c.data ? +c.data.mwst : 19, monate: m.error ? [] : m.data || [], kosten }; },
-    async abrSetKosten(tech_id, satz) { if (satz === null) chk(await sb.from('tech_kosten').delete().eq('tech_id', tech_id)); else chk(await sb.from('tech_kosten').upsert({ tech_id, satz, updated_at: nowISO() })); },
+    async abrLoad() { const c = await sb.from('abr_config').select('satz, mwst').eq('id', 1).maybeSingle(); const m = await sb.from('abr_monate').select('*').order('monat'); const k = await sb.from('tech_kosten').select('tech_id, satz, fest');
+      const kosten = {}, fest = {}; (k.error ? [] : k.data || []).forEach((x) => { if (x.satz !== null) kosten[x.tech_id] = +x.satz; if (x.fest !== null && x.fest !== undefined) fest[x.tech_id] = !!x.fest; });
+      return { satz: c.data ? +c.data.satz : 580, mwst: c.data ? +c.data.mwst : 19, monate: m.error ? [] : m.data || [], kosten, fest }; },
+    async abrSetKosten(tech_id, satz) { chk(await sb.from('tech_kosten').upsert({ tech_id, satz, updated_at: nowISO() })); },
+    async abrSetFest(tech_id, fest) { chk(await sb.from('tech_kosten').upsert({ tech_id, fest, updated_at: nowISO() })); },
     async abrSetConfig(satz, mwst, by) { chk(await sb.from('abr_config').upsert({ id: 1, satz, mwst, updated_at: nowISO(), updated_by: by || null })); },
     async abrMark(row) { chk(await sb.from('abr_monate').upsert(row)); },
     async abrUnmark(monat) { chk(await sb.from('abr_monate').delete().eq('monat', monat)); },
@@ -1596,6 +1598,8 @@ function abrBasis() {
   const A = S.abr || {};
   const satz = A.satz ?? 580, mwst = A.mwst ?? 19; const ks = A.kosten || {};
   const kostenOf = (id) => (ks[id] === undefined ? null : ks[id]);
+  const fs = A.fest || {};
+  const festOf = (t) => (fs[t.id] !== undefined ? fs[t.id] : /^pam\b/i.test(t.company || ''));
   const billed = {}; (A.monate || []).forEach((x) => (billed[x.monat] = x));
   const mon = {}; const perTech = [];
   (S.techs || []).forEach((t) => {
@@ -1619,7 +1623,7 @@ function abrBasis() {
   const jahre = [...new Set(monate.map((m) => m.monat.slice(0, 4)))].sort().reverse().map((j) => { const l = monate.filter((m) => m.monat.startsWith(j));
     return { jahr: j, monate: l, ges: sum(l), ab: sum(l.filter((m) => m.b)), offen: sum(l.filter((m) => !m.b)) }; });
   perTech.sort((a, b) => b.n - a.n || a.t.name.localeCompare(b.t.name));
-  return { satz, mwst, monate, jahre, perTech, kostenOf, ges: sum(monate), ab: sum(monate.filter((m) => m.b)), offen: sum(monate.filter((m) => !m.b)) };
+  return { satz, mwst, monate, jahre, perTech, kostenOf, festOf, ges: sum(monate), ab: sum(monate.filter((m) => m.b)), offen: sum(monate.filter((m) => !m.b)) };
 }
 const pct = (plus, netto) => (netto ? Math.round((plus / netto) * 100) + ' %' : '–');
 // ---------- Abrechnung (eigener Tab, nur Master) ----------
@@ -1653,6 +1657,14 @@ function renderAbr() {
     return { t, n, k, umsatz: n * B.satz, kosten: k === null ? null : n * k, plus: k === null ? null : n * (B.satz - k) }; })
     .filter((r) => r.n || r.k !== null).sort((a, b) => (b.plus ?? -1e9) - (a.plus ?? -1e9) || b.n - a.n);
   const fehlt = tech.filter((r) => r.k === null && r.n).length;
+  tech.forEach((r) => (r.fest = B.festOf(r.t)));
+  const grp = (fest) => { const l = tech.filter((r) => r.fest === fest && r.n); const n = l.reduce((a, r) => a + r.n, 0), um = n * B.satz;
+    const ko = l.reduce((a, r) => a + (r.kosten || 0), 0), ohne = l.filter((r) => r.k === null).reduce((a, r) => a + r.n, 0);
+    return { n, um, ko, plus: um - ko, ohne, leute: l.length }; };
+  const GF = grp(false), GA = grp(true);
+  const grpHtml = (g, titel, sub) => g.n ? `<div class="ab-g"><div class="ab-gh"><b>${titel}</b><small>${sub} · ${g.n} Tage</small></div>
+      <div class="ab-gz"><span><small>Plus / Tag</small><b class="${ampel(g.um ? (g.plus / g.um) * 100 : null)}">${eur(g.plus / g.n)}</b></span><span><small>Marge</small><b class="${ampel(g.um ? (g.plus / g.um) * 100 : null)}">${pct(g.plus, g.um)}</b></span><span><small>Plus gesamt</small><b>${eur(g.plus)}</b></span></div>
+      ${bar({ netto: g.um, kosten: g.ko })}${g.ohne ? `<small class="ab-warn">${g.ohne} Tage ohne Einkaufssatz</small>` : ''}</div>` : '';
   const zeitraum = J === 'alle' ? 'alle Jahre' : J;
   const ampel = (p) => (p === null ? '' : p < 0 ? 'neg' : p < 15 ? 'knapp' : 'gut');
 
@@ -1674,6 +1686,8 @@ function renderAbr() {
       <div class="ab-legend"><span><i class="k"></i>Einkauf</span><span><i class="p"></i>Plus</span><span class="spacer"></span><span>brutto ${eur(G.brutto)}</span>${O.n ? `<span class="ab-offen">noch nicht abgerechnet ${eur(O.netto)}</span>` : G.n ? '<span class="ab-ok">✓ alles abgerechnet</span>' : ''}</div>
     </section>
 
+    ${GF.n && GA.n ? `<section class="ab-split">${grpHtml(GF, 'Freelancer', GF.leute + (GF.leute === 1 ? ' Person' : ' Personen'))}${grpHtml(GA, 'Festangestellte', GA.leute + (GA.leute === 1 ? ' Person' : ' Personen'))}</section>
+      <p class="ab-split-note">${GA.n ? `${Math.round((GA.n / (GA.n + GF.n)) * 100)} % der Tage machen Festangestellte – ` : ''}ohne sie läge die Marge bei <b>${pct(GF.plus, GF.um)}</b>.</p>` : ''}
     ${fehlt ? `<button class="ab-hint" id="abFehlt">⚠️ Bei ${fehlt} Techniker${fehlt > 1 ? 'n' : ''} fehlt der Einkaufssatz – das Plus ist deshalb zu hoch. <u>Jetzt eintragen</u></button>` : ''}
 
     <section class="card ab-card"><h3>Monate <small>${zeitraum}</small></h3>
@@ -1693,7 +1707,7 @@ function renderAbr() {
     <section class="card ab-card"><h3>Pro Techniker <small>${zeitraum} · sortiert nach Plus</small></h3>
       ${tech.length ? `<div class="ab-tech">${tech.map((r) => { const pt = r.k === null ? null : B.satz - r.k; const pp = pt === null ? null : (pt / B.satz) * 100;
         return `<div class="ab-tr">
-          <div class="ab-tn"><b>${esc(r.t.name)}</b><small>${r.t.company ? esc(r.t.company) + ' · ' : ''}${r.n} ${r.n === 1 ? 'Tag' : 'Tage'}</small></div>
+          <div class="ab-tn"><b>${esc(r.t.name)}</b> <span class="ab-art ${r.fest ? 'fest' : ''}">${r.fest ? 'fest' : 'Freelancer'}</span><small>${r.t.company ? esc(r.t.company) + ' · ' : ''}${r.n} ${r.n === 1 ? 'Tag' : 'Tage'}</small></div>
           <div class="ab-tk">${r.k === null ? '<button class="ab-set" data-abset="1">Satz eintragen</button>' : `<small>Einkauf</small>${eur(r.k)}<small>/ Tag</small>`}</div>
           <div class="ab-tp ${ampel(pp)}">${pt === null ? '<span class="muted">–</span>' : `<b>${eur(pt)}</b><small>Plus / Tag · ${Math.round(pp)} %</small>`}</div>
           <div class="ab-tt">${r.plus === null ? '<span class="muted">–</span>' : `<b class="${r.plus < 0 ? 'ab-warn' : ''}">${eur(r.plus)}</b><small>Plus gesamt</small>`}</div>
@@ -1705,9 +1719,12 @@ function renderAbr() {
       <h3>Sätze</h3>
       <div class="ab-f2"><label>Verkauf an ÖPP<span class="abr-in"><input type="number" id="abrSatz" value="${B.satz}" min="0" step="10"> € netto / Tag</span></label>
         <label>MwSt.<span class="abr-in"><input type="number" id="abrMwst" value="${B.mwst}" min="0" max="100" step="1"> %</span></label></div>
-      <h4>Einkauf pro Techniker <small>was er uns pro Tag kostet</small></h4>
+      <h4>Techniker <small>Freelancer oder fest · Einkauf pro Tag (bei Festen: interner Satz)</small></h4>
       <div class="ab-klist">${(S.techs || []).filter((t) => t.active !== false || B.kostenOf(t.id) !== null).map((t) => { const k = B.kostenOf(t.id);
-        return `<label class="${k === null ? 'leer' : ''}"><span>${esc(t.name)}${t.company ? `<small>${esc(t.company)}</small>` : ''}</span><span class="abr-in"><input type="number" min="0" step="10" data-abrk="${t.id}" value="${k === null ? '' : k}" placeholder="—"> €</span></label>`; }).join('')}</div>
+        const f = B.festOf(t);
+        return `<label class="${k === null ? 'leer' : ''}"><span>${esc(t.name)}${t.company ? `<small>${esc(t.company)}</small>` : ''}</span>
+          <span class="ab-seg" role="group" aria-label="Art"><button type="button" class="${f ? '' : 'on'}" data-abfest="${t.id}" data-v="0" aria-pressed="${!f}">Free</button><button type="button" class="${f ? 'on' : ''}" data-abfest="${t.id}" data-v="1" aria-pressed="${f}">Fest</button></span>
+          <span class="abr-in"><input type="number" min="0" step="10" data-abrk="${t.id}" value="${k === null ? '' : k}" placeholder="—"> €</span></label>`; }).join('')}</div>
       <p class="note">Gilt sofort für alle Geräte. Abgerechnete Monate behalten die Werte von damals. Techniker sehen keine Preise.</p>
       <div class="ab-dlg-f"><button class="btn primary" value="ok">Fertig</button></div>
     </form></dialog>
@@ -1735,6 +1752,11 @@ function wireAbr(m, imDialog) {
     inp.closest('label').classList.toggle('leer', v === null);
     const prev = Object.assign({}, (S.abr || {}).kosten); S.abr = Object.assign({ monate: [] }, S.abr); S.abr.kosten = Object.assign({}, prev); if (v === null) delete S.abr.kosten[id]; else S.abr.kosten[id] = v; redraw();
     try { await store.abrSetKosten(id, v); } catch (e) { S.abr.kosten = prev; redraw(); toast('Speichern hat nicht geklappt'); } }));
+  m.querySelectorAll('[data-abfest]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.abfest, v = b.dataset.v === '1';
+    b.parentElement.querySelectorAll('button').forEach((x) => { const on = (x.dataset.v === '1') === v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    const prev = Object.assign({}, (S.abr || {}).fest); S.abr = Object.assign({ monate: [] }, S.abr); S.abr.fest = Object.assign({}, prev, { [id]: v }); redraw();
+    try { await store.abrSetFest(id, v); } catch (e) { S.abr.fest = prev; redraw(); toast('Speichern hat nicht geklappt'); } }));
   m.querySelectorAll('[data-abrmk]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.abrmk; const x = abrBasis().monate.find((y) => y.monat === k); if (!x) return;
     if (x.ohne && !confirm(`Für ${x.ohne} Tag${x.ohne > 1 ? 'e' : ''} in diesem Monat fehlt der Einkaufssatz. Trotzdem so festhalten?`)) return;

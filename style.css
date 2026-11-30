@@ -1265,3 +1265,20 @@ body.kiosk-on { overflow: hidden; }
 /* Hausplan-Kopf (Konferenzzone) folgt der gewählten Farbe */
 .hp .hp-head { background: color-mix(in srgb, var(--accent) 90%, #000) !important; color: var(--accent-ink, #fff); }
 :root[data-theme="dark"] .hp .hp-head { background: color-mix(in srgb, var(--accent) 72%, #000) !important; color: #fff; }
+/* Abrechnung: Freelancer / Festangestellte */
+.ab-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 6px; }
+.ab-g { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ab-gh b { font-size: 15px; } .ab-gh small { display: block; color: var(--muted); font-size: 12.5px; }
+.ab-gz { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.ab-gz small { display: block; font-size: 11.5px; color: var(--muted); } .ab-gz b { font-size: 18px; white-space: nowrap; }
+.ab-gz b.gut { color: var(--ab-p); } .ab-gz b.knapp { color: var(--ab-gelb); } .ab-gz b.neg { color: var(--ab-rot); }
+.ab-split-note { margin: 0 2px 14px; font-size: 13px; color: var(--muted); }
+.ab-split-note b { color: var(--ink); }
+.ab-art { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; vertical-align: 2px; color: var(--muted); background: var(--fill, rgba(120,120,128,.12)); }
+.ab-art.fest { color: var(--ab-p); background: color-mix(in srgb, var(--ab-pf) 12%, var(--panel)); }
+.ab-klist label { flex-wrap: wrap; }
+.ab-klist label > span:first-child { flex: 1; min-width: 110px; }
+.ab-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.ab-seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 5px 10px; cursor: pointer; }
+.ab-seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+@media (max-width: 560px) { .ab-split { grid-template-columns: 1fr; } }
